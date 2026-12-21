@@ -2605,7 +2605,7 @@ namespace glz
             }();
 
             static constexpr auto padding = round_up_to_nearest_16(maximum_key_size<T> + write_padding_bytes);
-            if constexpr (maybe_skipped<Opts, T>) {
+            if constexpr (maybe_skipped<Opts, T> || has_skip_members<std::remove_cvref_t<decltype(ctx)>, T>) {
                bool first = true;
                for_each<N>([&]<size_t I>() {
                   using val_t = field_t<T, I>;
@@ -2675,6 +2675,23 @@ namespace glz
                            }
                         }();
                         if (is_default_value(member)) return;
+                     }
+
+                     const auto skip = [&] {
+                        if constexpr (has_skip_member<std::remove_cvref_t<decltype(ctx)>, T, I>) {
+                           if constexpr (reflectable<T>) {
+                              return ctx.template skip_member<T, I>(get_member(value, get<I>(t)));
+                           }
+                           else {
+                              return ctx.template skip_member<T, I>(get_member(value, get<I>(reflect<T>::values)));
+                           }
+                        }
+                        else {
+                           return false;
+                        }
+                     }();
+                     if (skip) {
+                        return;
                      }
 
                      if constexpr (Opts.prettify) {

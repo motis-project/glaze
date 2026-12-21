@@ -81,6 +81,14 @@ target_link_libraries(value_based_skip_test PRIVATE glz_test_common)
 
 add_test(NAME value_based_skip_test COMMAND value_based_skip_test)
 
+## Member hook test - runtime member decisions from the write context
+
+add_executable(member_hook_test member_hook_test.cpp)
+
+target_link_libraries(member_hook_test PRIVATE glz_test_common)
+
+add_test(NAME member_hook_test COMMAND member_hook_test)
+
 ## Skip default members test - test for issue #855
 
 add_executable(skip_default_members_test skip_default_members_test.cpp)

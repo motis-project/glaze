@@ -700,6 +700,16 @@ namespace glz
          return false;
       }
    }();
+
+   // Context runtime function that decides to skip or not: ctx.skip_member<T, I>(member)
+   template <class Ctx, class T, size_t I>
+   concept has_skip_member =
+      requires(Ctx& ctx, const field_t<T, I>& member) { ctx.template skip_member<T, I>(member); };
+
+   template <class Ctx, class T>
+   inline constexpr bool has_skip_members = []<size_t... I>(std::index_sequence<I...>) {
+      return (has_skip_member<Ctx, T, I> || ...);
+   }(std::make_index_sequence<reflect<T>::size>{});
 }
 
 namespace glz
