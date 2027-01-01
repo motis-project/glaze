@@ -5878,20 +5878,6 @@ namespace glz
             using V = std::remove_cvref_t<T>;
             using counts = yaml_variant_type_count<V>;
             const char c = *it;
-            auto is_plain_scalar_boundary = [](const char ch) {
-               switch (ch) {
-               case ' ':
-               case '\t':
-               case '\n':
-               case '\r':
-               case ',':
-               case ']':
-               case '}':
-                  return true;
-               default:
-                  return false;
-               }
-            };
 
             auto has_indented_block_continuation = [&](auto word_end) {
                if constexpr (yaml::check_flow_context(Opts)) {
@@ -5952,15 +5938,12 @@ namespace glz
                }
                return false;
             };
-            auto is_word_boundary = [&](const auto ptr) {
-               if (ptr == end) {
-                  return true;
-               }
-               if (*ptr == ':') {
-                  auto next = ptr + 1;
-                  return (next == end) || *next == ' ' || *next == '\t' || *next == '\n' || *next == '\r';
-               }
-               return is_plain_scalar_boundary(*ptr);
+            auto is_word_boundary = [&](auto ptr) {
+               yaml::skip_inline_ws(ptr, end);
+               return ptr == end || *ptr == '\n' || *ptr == '\r' ||
+                      (*ptr == '#' && (ptr[-1] == ' ' || ptr[-1] == '\t')) ||
+                      yaml::plain_scalar_is_mapping_key(ptr, end) ||
+                      (yaml::check_flow_context(Opts) && (*ptr == ',' || *ptr == ']' || *ptr == '}'));
             };
 
             switch (c) {
@@ -6577,6 +6560,9 @@ namespace glz
             case '~':
                // Null indicator
                if constexpr (counts::n_null > 0) {
+                  if (!is_word_boundary(it + 1)) {
+                     return parse_block_mapping_or_string<V, Opts>(value, ctx, it, end);
+                  }
                   constexpr auto first_idx = yaml_variant_first_index_v<V, is_yaml_variant_null>;
                   using NullType = std::variant_alternative_t<first_idx, V>;
                   if (!std::holds_alternative<NullType>(value)) value = NullType{};
@@ -6594,14 +6580,10 @@ namespace glz
                      return;
                   }
                }
-               if constexpr (counts::n_num > 0) {
-                  if ((end - it >= 2) && (std::isdigit(static_cast<unsigned char>(it[1])) || it[1] == '.')) {
-                     process_yaml_variant_alternatives<V, is_yaml_variant_num>::template op<Opts>(value, ctx, it, end);
-                     return;
-                  }
+               if ((end - it < 2) || (!std::isdigit(static_cast<unsigned char>(it[1])) && it[1] != '.')) {
+                  return parse_block_mapping_or_string<V, Opts>(value, ctx, it, end);
                }
-               parse_block_mapping_or_string<V, Opts>(value, ctx, it, end);
-               return;
+               [[fallthrough]];
             case '+':
             case '.':
                // Could be a number (.5, +5, .inf, etc.) or a string (.c, .cpp, +name, etc.)
@@ -6613,7 +6595,7 @@ namespace glz
                                                                                                end);
                   ctx.alias_expansion_budget = temp_ctx.alias_expansion_budget; // charged even if rejected
                   ctx.key_expansion_budget = temp_ctx.key_expansion_budget;
-                  if (!bool(temp_ctx.error)) {
+                  if (!bool(temp_ctx.error) && is_word_boundary(it)) {
                      ctx.anchors = std::move(temp_ctx.anchors);
                      return; // Successfully parsed as number
                   }
@@ -6636,7 +6618,7 @@ namespace glz
                                                                                                   end);
                      ctx.alias_expansion_budget = temp_ctx.alias_expansion_budget; // charged even if rejected
                      ctx.key_expansion_budget = temp_ctx.key_expansion_budget;
-                     if (!bool(temp_ctx.error)) {
+                     if (!bool(temp_ctx.error) && is_word_boundary(it)) {
                         ctx.anchors = std::move(temp_ctx.anchors);
                         return; // Successfully parsed as number
                      }
